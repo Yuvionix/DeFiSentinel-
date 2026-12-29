@@ -134,7 +134,7 @@ def test_policy_endpoints_default_override_and_rbac(client):
                       headers=v_in_a).status_code == 403
 
     r = client.put("/api/v1/policy", json={"block_on": {"finding_severity_at_least": "high"}}, headers=a)
-    assert r.status_code == 200 and r.json()["version"] == 1 and not r.json()["is_default"]
+    assert r.status_code == 200 and r.json()["version"] == 2 and not r.json()["is_default"]
     again = client.get("/api/v1/policy", headers=a).json()
     assert again["rules"]["block_on"]["finding_severity_at_least"] == "high"
 

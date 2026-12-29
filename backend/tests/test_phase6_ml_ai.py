@@ -3,7 +3,6 @@ import json
 import numpy as np
 
 from app.ai.investigator import investigate
-from app.ai.providers import OfflineTemplateProvider, Provider
 from app.ai.rag import retrieve_for_rule, tokenize
 from app.ai.schema import Investigation, InvestigationValidationError, validate
 from app.findings.schema import NormalizedFinding

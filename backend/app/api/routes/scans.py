@@ -15,7 +15,7 @@ from app.models import AuditLog, Finding, Role, Scan, ScanStatus
 from app.findings.sarif import to_sarif
 from app.findings.schema import NormalizedFinding, SEVERITY_ORDER
 from app.schemas import ScanOut
-from app.services.scan_state import transition
+from app.services.scan_state import fail_or_dead_letter, transition
 from app.services.zip_validator import UnsafeArchive, validate_zip
 
 router = APIRouter(tags=["scans"])
@@ -58,7 +58,14 @@ def upload_and_scan(project_id: uuid.UUID, file: UploadFile,
     transition(db, scan, ScanStatus.QUEUED)
     if s.enqueue_scans:
         from app.workers.tasks import run_scan
-        run_scan.delay(str(scan.id))
+        try:
+            run_scan.delay(str(scan.id))
+        except Exception:
+            db.refresh(scan)
+            if scan.status == ScanStatus.QUEUED:
+                fail_or_dead_letter(db, scan, "Unable to enqueue scan; submit again when the worker is available")
+        else:
+            db.refresh(scan)
     return scan
 
 
@@ -163,7 +170,7 @@ def scan_policy(scan_id: uuid.UUID, ctx: Ctx = Depends(require_role(Role.VIEWER)
                 db: Session = Depends(get_db)):
     scan = _owned_scan(db, ctx, scan_id)
     result = (scan.metadata_ or {}).get("policy")
-    if result is None:
+    if result is None or scan.status != ScanStatus.COMPLETED:
         return {"decision": "PENDING", "reasons": [], "policy_version": None}
     return result
 
@@ -184,3 +191,23 @@ def get_profile(scan_id: uuid.UUID, ctx: Ctx = Depends(require_role(Role.VIEWER)
     meta = scan.metadata_ or {}
     return {"profile": meta.get("profile"), "analyzer_plan": meta.get("analyzer_plan", []),
             "extraction": meta.get("extraction")}
+
+@router.get("/scans/{scan_id}/report")
+def scan_report(scan_id: uuid.UUID, ctx: Ctx = Depends(require_role(Role.VIEWER)),
+                db: Session = Depends(get_db)):
+    """One tenant-scoped, evidence-grounded report. Internal paths/config are not exposed."""
+    scan = _owned_scan(db, ctx, scan_id)
+    meta = scan.metadata_ or {}
+    return {
+        "scan": ScanOut.model_validate(scan),
+        "summary": scan_summary(scan_id, ctx, db),
+        "findings": [NormalizedFinding.from_row(r).to_dict()
+                     for r in _scan_findings(db, ctx, scan_id)],
+        "policy": meta.get("policy") if scan.status == ScanStatus.COMPLETED else None,
+        "profile": meta.get("profile"),
+        "analyzer_plan": meta.get("analyzer_plan", []),
+        "attack_paths": meta.get("attack_paths", []),
+        "security_gaps": meta.get("security_gaps", []),
+        "priority": meta.get("ml_priority", []),
+        "investigations": meta.get("investigations", []),
+    }

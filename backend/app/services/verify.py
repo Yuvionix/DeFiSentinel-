@@ -106,7 +106,14 @@ def run_verification(src_dir: str, work_dir: str, findings: list[NormalizedFindi
         res, why = (results, detail) if not per_test else per_test[tc.name]
         status = (res or {}).get(tc.name)
         for f in groups[key]:
-            if status == "Success":
+            if status == "Success" and tc.method == "project_test":
+                # An uploaded repository controls this assertion; a passing test is not
+                # independent proof of exploitability (even an empty test can pass).
+                f.mark_unverified("Project-supplied test passed; independent verification required")
+                f.extra["verification"].update({"method": tc.method, "test": tc.name,
+                                                "project_test_result": "Success"})
+                unverified += 1
+            elif status == "Success":
                 f.mark_verified(tc.method, tc.name, "exploit test passed: issue reproduced in an isolated EVM")
                 verified += 1
             else:

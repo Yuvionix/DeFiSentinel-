@@ -300,7 +300,9 @@ def test_project_annotated_test_is_used(tmp_path):
         return SandboxResult(1, "", "", False)
 
     run_verification(src, str(tmp_path), fs, PROFILE, settings(), runner=runner)
-    assert fs[0].evidence_level == "verified" and fs[0].extra["verification"]["method"] == "project_test"
+    assert fs[0].evidence_level != "verified"
+    assert fs[0].extra["verification"]["method"] == "project_test"
+    assert fs[0].extra["verification"]["project_test_result"] == "Success"
 
 
 def test_sarif_carries_verification_and_slither_engine_wired(tmp_path):
@@ -323,3 +325,10 @@ def test_sarif_carries_verification_and_slither_engine_wired(tmp_path):
     plan = [{"analyzer": "smart_contract", "tool": "slither"}, {"analyzer": "dynamic_verification", "tool": "foundry+anvil"}]
     _, st = run_analysis(src, str(tmp_path), plan, settings(), runner=runner)
     assert seen == ["d/slither:t"] and st["slither"]["status"] == "ok" and "foundry+anvil" not in st
+
+
+def test_duplicate_forge_test_names_are_not_verifiable():
+    from app.contracts.forge import parse_forge_json
+    payload = {"suite1": {"test_results": {"testExample()": {"status": "Success"}}},
+               "suite2": {"test_results": {"testExample()": {"status": "Success"}}}}
+    assert parse_forge_json(json.dumps(payload)) == {"testExample": "Ambiguous"}

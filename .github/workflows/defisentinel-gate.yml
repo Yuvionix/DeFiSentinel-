@@ -1,9 +1,11 @@
 # Example consumer workflow: a project being scanned BY DeFiSentinel wires this into its own CI.
 # Requires repo secrets DEFISENTINEL_URL, DEFISENTINEL_TOKEN and a way to get project.zip (e.g. git archive).
 name: defisentinel-gate
-on: [pull_request]
+on: [pull_request, workflow_dispatch]
+permissions: { contents: read }
 jobs:
   scan:
+    if: vars.DEFISENTINEL_PROJECT_ID != '' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

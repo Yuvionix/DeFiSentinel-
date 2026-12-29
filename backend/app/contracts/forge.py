@@ -23,5 +23,7 @@ def parse_forge_json(text: str) -> dict[str, str] | None:
         if not isinstance(suite, dict):
             continue
         for tname, r in (suite.get("test_results") or {}).items():
-            out[re.sub(r"\(.*\)$", "", tname)] = str((r or {}).get("status", ""))
+            name = re.sub(r"\(.*\)$", "", tname)
+            # A same-named test in two suites is ambiguous, never proof of verification.
+            out[name] = "Ambiguous" if name in out else str((r or {}).get("status", ""))
     return out

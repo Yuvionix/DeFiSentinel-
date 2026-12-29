@@ -1,4 +1,3 @@
-import io
 import zipfile
 
 import pytest
@@ -9,7 +8,7 @@ import app.models  # noqa: F401
 from app.core.config import Settings
 from app.core.db import Base
 from app.models import Organization, Project, Scan, ScanStatus as S
-from app.services.scan_state import InvalidTransition, fail_or_dead_letter, transition
+from app.services.scan_state import InvalidTransition, claim_queued_scan, fail_or_dead_letter, transition
 from app.services.zip_validator import UnsafeArchive, validate_zip
 
 
@@ -50,7 +49,7 @@ def test_retry_then_dead_letter(db):
     s.add(scan)
     s.commit()
     transition(s, scan, S.QUEUED)
-    for _ in range(3):
+    for _ in range(4):  # initial attempt plus three retries
         fail_or_dead_letter(s, scan, "boom")
         if scan.status == S.DEAD_LETTER:
             break
@@ -83,3 +82,13 @@ def test_zip_symlink(tmp_path):
         z.writestr(i, "/etc/passwd")
     with pytest.raises(UnsafeArchive):
         validate_zip(str(p), Settings())
+
+
+def test_queued_scan_can_only_be_claimed_once(db):
+    s, scan = db
+    s.add(scan)
+    s.commit()
+    transition(s, scan, S.QUEUED)
+    assert claim_queued_scan(s, scan)
+    assert scan.status == S.PREPARING
+    assert not claim_queued_scan(s, scan)

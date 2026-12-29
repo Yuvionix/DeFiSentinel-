@@ -1,5 +1,6 @@
 from functools import lru_cache
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -34,6 +35,15 @@ class Settings(BaseSettings):
     max_uncompressed_bytes: int = 500 * 1024 * 1024
     max_zip_files: int = 20_000
     max_compression_ratio: int = 100
+
+    @model_validator(mode="after")
+    def validate_production(self):
+        if self.app_env not in ("dev", "test"):
+            if len(self.jwt_secret.encode()) < 32 or self.jwt_secret.startswith(("CHANGE_ME", "change-me")):
+                raise ValueError("A strong JWT_SECRET (at least 32 bytes) is required outside dev/test")
+            if "*" in self.cors_allowed_origins.split(","):
+                raise ValueError("Explicit CORS_ALLOWED_ORIGINS required outside dev/test")
+        return self
 
 
 @lru_cache

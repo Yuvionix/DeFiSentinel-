@@ -2,7 +2,6 @@
 as an ADDITIONAL prioritization signal layered on top, never a replacement for evidence."""
 from __future__ import annotations
 
-from app.findings.schema import sev_rank
 
 _SEV_W = {"critical": 40, "high": 25, "medium": 12, "low": 4, "info": 0}
 _EVID_W = {"verified": 30, "observed": 15, "detected": 5, "suspected": 0}

@@ -1,209 +1,123 @@
-# DEFI-SmartContract
+# DeFiSentinel
 
-DeFiSentinel is an AI-assisted security platform for smart contracts and DeFi protocols. It is designed to detect vulnerabilities, verify exploitability, correlate findings into attack paths, prioritize risk, and enforce policy before a protocol ships.
+**Evidence-driven security assessment for smart contracts and DeFi projects.**
 
-This repository includes the backend security engine, local Docker stack, and a product-style dashboard built to showcase the system in a browser.
+DeFiSentinel helps developers find and prioritize potential security problems before deploying a protocol. It ingests a ZIP archive, validates and extracts it, profiles relevant technologies, runs security checks, correlates evidence, assigns a heuristic risk score, and evaluates a release policy. The dashboard now uses authenticated, real API data rather than illustrative metrics.
 
-<p align="center">
-  <img src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white" alt="Python 3.12" />
-  <img src="https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white" alt="FastAPI" />
-  <img src="https://img.shields.io/badge/Next.js-15-000000?logo=nextdotjs&logoColor=white" alt="Next.js" />
-  <img src="https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white" alt="Docker Compose" />
-</p>
+> Development and educational tool, not a certified smart-contract audit or a production security guarantee. Review evidence, engine coverage, and limitations before making a release decision.
 
----
+## What you can do
 
-## Why this project exists
+- Register a workspace and sign in with an expiring bearer token.
+- Create a project, submit a ZIP, and monitor its scan lifecycle.
+- Review findings by severity, evidence, location, confidence, and remediation.
+- Inspect security gaps, analyzer coverage, correlated attack paths and policy reasons.
+- Review ML priority and evidence-grounded investigations for selected findings.
+- Export a completed report as JSON or SARIF for further review or CI integrations.
 
-DeFi protocols move quickly, but security is often bolted on too late. DeFiSentinel was built to tighten that loop:
+## Quick demo — no Docker required (macOS/Linux)
 
-- ingest a protocol or smart contract bundle
-- profile the project and detect likely risk areas
-- run targeted security checks
-- verify exploitable behavior in a controlled environment
-- correlate findings into higher-order attack paths
-- prioritize the most relevant issues
-- make policy decisions with clear traceability
+Requirements: Python 3.11+ and Node.js 22+, plus npm.
 
----
+Terminal 1, from the repository root:
 
-## Product demo
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e "./backend[dev]"
+python scripts/run_local_demo.py
+```
 
-The app is set up for a local product demo and is designed to feel like a real security console.
+Terminal 2:
 
-- Frontend dashboard: http://localhost:3000
-- API: http://localhost:8000
-- Health endpoint: http://localhost:8000/healthz
-- Swagger docs: http://localhost:8000/docs
+```bash
+cd frontend
+npm ci
+npm run dev -- --hostname 127.0.0.1
+```
 
-The dashboard currently includes:
+Open **http://127.0.0.1:3000**. Register a new account, create a project, then upload a ZIP containing the example project. To make the ZIP from the root:
 
-- project intake / upload panel
-- security posture overview
-- scan history
-- findings table
-- risk and policy visibility
-- monitor-style health status
+```bash
+(cd examples/vulnerable-vault && zip -r ../../vulnerable-vault.zip .)
+```
 
----
+The local demo binds only to loopback, keeps SQLite and artifacts under ignored `.demo/`, generates a new session-signing secret at startup and uses synchronous scan tasks. It deliberately disables external engines and dynamic verification; the UI shows the resulting coverage gaps. For another demo, sign in to the existing account or create a new one. Never expose this demo server to a public network.
 
-## Quick start
-
-Create the local environment file and start the stack:
+## Docker Compose development stack
 
 ```bash
 cp .env.example .env
-# update secret values such as JWT_SECRET and CORS settings
-
+# Set JWT_SECRET to a long, randomly generated value (e.g. openssl rand -hex 32).
 docker compose up -d --build
-```
-
-Then open the app:
-
-- http://localhost:3000 for the dashboard
-- http://localhost:8000/docs for the API docs
-
-For backend-only development:
-
-```bash
-cd backend
-python -m venv .venv
-source .venv/bin/activate
-pip install -e .
-pytest -q
-```
-
----
-
-## Architecture overview
-
-The project combines multiple layers that reflect a real audit workflow:
-
-- frontend/ — Next.js dashboard for product presentation and monitoring
-- backend/app/ — FastAPI backend with auth, tenant context, models, scan workflow, findings, and policy
-- backend/app/services/ — analysis, profiling, verification, risk scoring, and sandbox orchestration
-- backend/app/findings/ — normalized finding schema and engine adapters
-- backend/app/intelligence/ — attack paths, gaps, correlations, and risk logic
-- backend/app/ml/ — anomaly and priority-model logic
-- sandbox-images/ — isolated execution environments for scanners and security checks
-- examples/vulnerable-vault/ — intentionally vulnerable sample project used for demonstration
-
----
-
-## Key capabilities
-
-### Security workflow
-
-- secure ZIP ingestion and quarantine
-- project profiling and ecosystem detection
-- scan lifecycle tracking with SQLAlchemy-backed states
-- normalized findings model with severity, confidence, and evidence metadata
-- policy-aware evaluation and risk triage
-- API endpoints for scan, findings, and decision access
-
-### Smart contract focus
-
-- Solidity-oriented detection logic and workflow handling
-- exploit verification patterns for vulnerable logic
-- evidence-based scoring and verification workflow
-
-### Product features
-
-- clean security dashboard UI
-- project upload experience
-- findings and scan aggregation views
-- responses shaped for product demos and stakeholder review
-
----
-
-## Local stack
-
-This repo includes a local Docker Compose stack:
-
-```bash
 docker compose ps
-docker compose logs -f web
-docker compose logs -f api
 ```
 
-Included services:
+- Dashboard: http://localhost:3000
+- API docs: http://localhost:8000/docs
+- Process liveness: http://localhost:8000/healthz
 
-- Postgres
-- Redis
-- API
-- Worker
-- Web dashboard
+The default stack uses PostgreSQL, Redis, FastAPI, a Celery worker and a production-built Next.js frontend. The API and worker share the artifact volume. Ports are bound to loopback for local development. External scanners and Foundry are **disabled by default**. Do not mount a Docker socket into the application worker. A dedicated credential-free runner and a validated isolation boundary are required before running untrusted project code.
 
----
+## Architecture
 
-## Repository structure
-
-```text
-.
-├── backend/
-│   ├── app/
-│   ├── tests/
-│   ├── pyproject.toml
-│   └── alembic.ini
-├── frontend/
-│   ├── app/
-│   ├── package.json
-│   └── Dockerfile
-├── sandbox-images/
-├── examples/
-├── docs/
-├── scripts/
-├── docker-compose.yml
-├── .env.example
-├── Makefile
-├── README.md
-├── .gitignore
-└── LICENSE
+```
+Next.js dashboard
+    │ Authenticated REST API
+    ▼
+FastAPI / tenant-scoped RBAC ─── PostgreSQL (SQLite for local demo)
+    │ ZIP validation / quarantine
+    ▼
+Celery worker ───────────────── Redis (inline tasks for local demo)
+    │
+    ├─ Profile & analyzer plan
+    ├─ Static security detectors → normalized findings
+    ├─ Optional isolated verification
+    ├─ Evidence correlation & security gaps
+    ├─ Heuristic risk + ML priority + investigation
+    └─ Versioned policy → report / SARIF / CI gate
 ```
 
----
+### Interpretation of evidence
+
+- **Suspected / detected:** static findings, not demonstrated exploitability.
+- **Observed:** corroborating evidence, not proof of an end-to-end exploit.
+- **Verified:** generated verification test reports successful reproduction; the current runner/harness is not independently audited. A project-supplied annotated test alone is never promoted to verified.
+- **ML priority:** ranking signal trained on a small synthetic dataset, not a calibrated probability of exploitation.
+- **Investigation:** the default offline-template provider assembles structured evidence deterministically. A hosted LLM adapter exists but is not required or validated in the demo.
+- **PASS / WARN / BLOCK:** configured policy outcomes, not a guarantee of safety. Missing/skipped/failed analyzer coverage prevents a clean PASS. The CI gate fails on WARN by default; use `--allow-warn` only for a deliberate, reviewed exception.
 
 ## Verification
 
-The current frontend build was validated successfully:
-
 ```bash
-cd frontend && npm run build
+cd backend
+pip install -e ".[dev]"
+ruff check .
+pytest -q
+cd ../frontend
+npm ci
+npm run build
+npm audit --omit=dev
 ```
 
-This completed with a successful production build for the Next.js dashboard.
+The integration tests upload the included Solidity fixture, execute the actual built-in analysis pipeline, and retrieve the resulting report and SARIF. They also test tenant isolation, incomplete coverage, invalid policy input, broker failure, and release gate decisions. See [validation notes](docs/VALIDATION.md) for the measured sample outcome and remaining gaps.
 
-The Docker stack can be rebuilt with:
+## Repository layout
 
-```bash
-docker compose up -d --build
-```
+- `frontend/app/` — live security dashboard and API client
+- `backend/app/` — auth, models, scan workflow, analysis, policy and report endpoints
+- `backend/tests/` — unit and integration regressions
+- `sandbox-images/` — scanner images for a future dedicated runner
+- `examples/vulnerable-vault/` — intentionally vulnerable local fixture
+- `scripts/` — local demo launcher and CI gate
+- `docs/` — API, architecture, threat model and validation notes
 
----
+## Further improvements before production
 
-## Roadmap
+1. Integrate and independently test a dedicated isolated scanner runner with genuine Foundry and Slither executions.
+2. Create versioned Alembic migrations and deployment secrets, readiness checks, quotas, retention, rate limits and worker crash recovery.
+3. Benchmark vulnerability coverage and false positives on a labeled, independently curated Solidity corpus.
+4. Evaluate ML on held-out real data, and validate AI-generated recommendations against evidence.
+5. Independently audit security boundaries and harden verification against project-controlled dependencies, configs and test-name collisions.
 
-Planned improvements for the next phase:
-
-1. connect the dashboard to real backend project and scan APIs
-2. add authenticated project lifecycle flows
-3. wire upload and findings drill-down to live backend data
-4. improve policy visualization and reporting
-5. prepare production deployment and CI/CD hardening
-
----
-
-## Documentation
-
-Additional product and architecture notes are available in the docs section:
-
-- API reference
-- threat model
-- data model
-- backlog and architecture decisions
-
----
-
-## License
-
-This project is provided for educational and demo purposes. Please review the repository license before production use or redistribution.
+See [API reference](docs/API.md) and [threat model](docs/THREAT_MODEL.md). No license file was present at the time of this update; consult the repository owner before redistribution or production use.
