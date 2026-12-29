@@ -3,6 +3,7 @@ import os
 os.environ.setdefault("DATABASE_URL", "sqlite://")
 os.environ.setdefault("ENQUEUE_SCANS", "false")
 os.environ.setdefault("APP_ENV", "test")
+os.environ.setdefault("JWT_SECRET", "test-only-key-not-for-production-1234567890")
 os.environ.setdefault("ARTIFACT_DIR", "/tmp/defisentinel-test-artifacts")
 
 import pytest

@@ -12,7 +12,8 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://sentinel:sentinel@db:5432/sentinel
       REDIS_URL: redis://redis:6379/0
-    ports: ["8000:8000"]
+      ARTIFACT_DIR: /srv/artifacts
+    ports: ["127.0.0.1:8000:8000"]
     depends_on: { db: { condition: service_healthy }, redis: { condition: service_started } }
     volumes: [artifacts:/srv/artifacts]
   worker:
@@ -23,6 +24,7 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://sentinel:sentinel@db:5432/sentinel
       REDIS_URL: redis://redis:6379/0
+      ARTIFACT_DIR: /srv/artifacts
     depends_on: [api]
     volumes: [artifacts:/srv/artifacts]
     # Worker hardening. NEVER mount /var/run/docker.sock here. Engines that run project-influenced
@@ -34,5 +36,5 @@ services:
   web:
     build: ./frontend
     environment: { NEXT_PUBLIC_API_URL: "http://localhost:8000" }
-    ports: ["3000:3000"]
+    ports: ["127.0.0.1:3000:3000"]
 volumes: { pgdata: {}, artifacts: {} }

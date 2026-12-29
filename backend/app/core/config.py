@@ -1,5 +1,9 @@
+import os
+import tempfile
 from functools import lru_cache
+from pathlib import Path
 
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -14,7 +18,9 @@ class Settings(BaseSettings):
     jwt_expire_minutes: int = 60
     cors_allowed_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
     artifact_dir: str = "./artifacts"
-    workspace_dir: str = "/tmp/defisentinel-work"
+    workspace_dir: str = Field(default_factory=lambda: str(
+        Path(tempfile.gettempdir()) / f"defisentinel-work-{os.geteuid()}"
+    ))
     enqueue_scans: bool = True
 
     # External engines run inside the sandbox. Off by default: the worker must be able to reach a
@@ -34,6 +40,15 @@ class Settings(BaseSettings):
     max_uncompressed_bytes: int = 500 * 1024 * 1024
     max_zip_files: int = 20_000
     max_compression_ratio: int = 100
+
+    @model_validator(mode="after")
+    def validate_production(self):
+        if self.app_env not in ("dev", "test"):
+            if len(self.jwt_secret.encode()) < 32 or self.jwt_secret.startswith(("CHANGE_ME", "change-me")):
+                raise ValueError("A strong JWT_SECRET (at least 32 bytes) is required outside dev/test")
+            if "*" in self.cors_allowed_origins.split(","):
+                raise ValueError("Explicit CORS_ALLOWED_ORIGINS required outside dev/test")
+        return self
 
 
 @lru_cache

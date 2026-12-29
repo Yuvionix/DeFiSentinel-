@@ -1,3 +1,5 @@
+import "./globals.css";
+
 export const metadata = {
   title: "DeFiSentinel | Smart Contract Security",
   description: "AI-assisted continuous security assessment for DeFi protocols and smart contracts.",

@@ -15,4 +15,4 @@ with `--network none`): bake rules and vulnerability databases in at build time.
 
 Versions are deliberately **required build args** (no defaults): pick the current release, record it,
 and pin the base image digest for reproducibility. The scan's metadata should record the versions used.
-Images run as user 65534 with a read-only root FS; never add secrets or credentials to them.
+Images default to user 65534, and the runner overrides this with its own non-root UID/GID to access private bind mounts. Never add secrets or credentials to images. Use a dedicated unprivileged runner; the root filesystem stays read-only. Test filesystem ownership and Docker user mappings before enabling the external engines.

@@ -7,7 +7,7 @@ import pytest
 
 from app.services.extractor import extract_zip
 from app.services.planner import plan_analyzers
-from app.services.prepare import prepare_scan
+from app.services.prepare import prepare_scan, scan_workspace
 from app.services.profiler import profile_project
 from app.services.sandbox import SandboxError, SandboxPolicy, build_docker_command
 from app.services.zip_validator import UnsafeArchive
@@ -139,6 +139,7 @@ def test_sandbox_command_is_hardened(tmp_path):
     argv = build_docker_command(SandboxPolicy(image="sentinel/foundry:1"), str(ws), ["forge", "test"], "n1")
     joined = " ".join(argv)
     assert argv[argv.index("--network") + 1] == "none"
+    assert argv[argv.index("--user") + 1] == f"{os.geteuid()}:{os.getegid()}"
     for flag in ("--read-only", "--cap-drop", "no-new-privileges", "--pids-limit", "--memory"):
         assert flag in joined
     assert "--privileged" not in argv and "docker.sock" not in joined
@@ -164,3 +165,30 @@ def test_sandbox_allows_lookalike_paths(tmp_path):
     d = tmp_path / "processing-system"
     d.mkdir()
     build_docker_command(SandboxPolicy(image="img"), str(d), ["ls"], "n")  # must not be rejected
+
+
+def test_workspace_permissions_and_symlink_rejection(tmp_path):
+    import stat
+    qdir = tmp_path / "art" / "quarantine" / "org"
+    qdir.mkdir(parents=True)
+    z = make_zip(qdir / "s.zip", {"main.py": "print(1)"})
+    settings = SimpleNamespace(artifact_dir=str(tmp_path / "art"),
+                               workspace_dir=str(tmp_path / "work"), **vars(LIMITS))
+    with scan_workspace(z, settings) as ws:
+        for directory in (settings.workspace_dir, ws.work, ws.src):
+            assert stat.S_IMODE(os.stat(directory).st_mode) == 0o700
+    os.chmod(settings.workspace_dir, 0o755)
+    with pytest.raises(UnsafeArchive, match="private"):
+        prepare_scan(z, settings)
+    os.rmdir(settings.workspace_dir)
+    actual = tmp_path / "actual"
+    actual.mkdir(mode=0o700)
+    os.symlink(actual, settings.workspace_dir)
+    with pytest.raises(UnsafeArchive, match="private"):
+        prepare_scan(z, settings)
+
+
+def test_sandbox_rejects_root_identity(tmp_path, monkeypatch):
+    monkeypatch.setattr(os, "geteuid", lambda: 0)
+    with pytest.raises(SandboxError, match="non-root"):
+        build_docker_command(SandboxPolicy(image="img"), str(tmp_path), ["ls"], "n")

@@ -6,7 +6,6 @@ conservative: it links by identical (file, function/contract) location, never by
 """
 from __future__ import annotations
 
-from collections import defaultdict
 from dataclasses import asdict, dataclass, field
 
 
@@ -27,8 +26,9 @@ class EvidenceChain:
         return d
 
 
+# Category labels below are evidence taxonomy, not credentials.
 _EVIDENCE_TYPE = {"sast": "static", "smart_contract": "static", "sca": "dependency",
-                  "secret": "secret", "container": "static", "iac": "static", "ci_cd": "static"}
+                  "secret": "secret", "container": "static", "iac": "static", "ci_cd": "static"}  # nosec B105
 from app.findings.schema import sev_rank  # noqa: E402
 
 
