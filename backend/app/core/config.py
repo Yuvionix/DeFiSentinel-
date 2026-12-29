@@ -1,6 +1,9 @@
+import os
+import tempfile
 from functools import lru_cache
+from pathlib import Path
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -15,7 +18,9 @@ class Settings(BaseSettings):
     jwt_expire_minutes: int = 60
     cors_allowed_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
     artifact_dir: str = "./artifacts"
-    workspace_dir: str = "/tmp/defisentinel-work"
+    workspace_dir: str = Field(default_factory=lambda: str(
+        Path(tempfile.gettempdir()) / f"defisentinel-work-{os.geteuid()}"
+    ))
     enqueue_scans: bool = True
 
     # External engines run inside the sandbox. Off by default: the worker must be able to reach a

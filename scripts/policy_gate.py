@@ -8,19 +8,50 @@ Usage: policy_gate.py --api-url https://sentinel.example.com --token $TOKEN --sc
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
+import ssl
 import sys
 import time
-import urllib.error
-import urllib.request
+from urllib.parse import urlsplit
+from uuid import UUID
 
 TERMINAL = {"COMPLETED", "FAILED", "DEAD_LETTER"}
 
 
 def _get(url: str, token: str) -> dict:
-    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        return json.loads(resp.read())
+    # Use HTTPS for remote deployments. Plain HTTP is only for a loopback demo.
+    # http.client never follows redirects, so bearer tokens stay at the chosen origin.
+    parsed = urlsplit(url)
+    if not parsed.hostname or parsed.username or parsed.password or parsed.fragment:
+        raise ValueError("API URL must not contain credentials or fragments")
+    if parsed.scheme == "https":
+        # Explicit certificate and hostname verification; Python 3.11+ in the project.
+        context = ssl.create_default_context()
+        conn = http.client.HTTPSConnection(  # nosemgrep: python.lang.security.audit.httpsconnection-detected.httpsconnection-detected
+            parsed.hostname, parsed.port, timeout=30, context=context)
+    elif parsed.scheme == "http" and parsed.hostname in ("127.0.0.1", "::1", "localhost"):
+        conn = http.client.HTTPConnection(parsed.hostname, parsed.port, timeout=30)
+    else:
+        raise ValueError("API URL must use HTTPS (HTTP permitted only for loopback)")
+    try:
+        target = parsed.path or "/"
+        if parsed.query:
+            target += "?" + parsed.query
+        conn.request("GET", target, headers={"Authorization": f"Bearer {token}"})
+        resp = conn.getresponse()
+        if resp.status != 200:
+            raise ValueError(f"API returned HTTP {resp.status}")
+        limit = 2 * 1024 * 1024
+        raw = resp.read(limit + 1)
+        if len(raw) > limit:
+            raise ValueError("API response exceeded size limit")
+        data = json.loads(raw)
+        if not isinstance(data, dict):
+            raise ValueError("API response must be a JSON object")
+        return data
+    finally:
+        conn.close()
 
 
 def main() -> int:
@@ -35,11 +66,16 @@ def main() -> int:
     args = ap.parse_args()
 
     base = args.api_url.rstrip("/")
+    try:
+        args.scan_id = str(UUID(args.scan_id))
+    except ValueError:
+        print("policy_gate: scan ID must be a UUID", file=sys.stderr)
+        return 3
     deadline = time.time() + args.timeout
     while True:
         try:
             scan = _get(f"{base}/api/v1/scans/{args.scan_id}", args.token)
-        except (urllib.error.URLError, ValueError, OSError) as e:
+        except (http.client.HTTPException, ValueError, OSError) as e:
             print(f"policy_gate: error contacting API: {e}", file=sys.stderr)
             return 3
         status = scan.get("status")
@@ -58,7 +94,7 @@ def main() -> int:
     try:
         policy = _get(f"{base}/api/v1/scans/{args.scan_id}/policy", args.token)
         decision, reasons = policy.get("decision"), policy.get("reasons", [])
-    except (urllib.error.URLError, ValueError, OSError) as e:
+    except (http.client.HTTPException, ValueError, OSError) as e:
         print(f"policy_gate: unable to retrieve decision: {e}", file=sys.stderr)
         return 3
     print(f"DeFiSentinel policy decision: {decision}")

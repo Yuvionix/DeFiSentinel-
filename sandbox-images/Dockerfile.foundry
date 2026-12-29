@@ -1,6 +1,6 @@
 # UNVERIFIED TEMPLATE: build and test this on your own machine before relying on it.
 # Requirements for the verification stage:
-#   * `forge` on PATH, runnable as uid 65534 with a READ-ONLY root filesystem
+#   * `forge` on PATH, runnable as an arbitrary non-root runner UID/GID with a READ-ONLY root filesystem
 #   * every solc version your target projects need is PRE-INSTALLED under $HOME (/opt/foundry-home),
 #     because the sandbox has no network (forge runs with --offline)
 ARG VERSION

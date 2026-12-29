@@ -216,7 +216,9 @@ def _fake_forge(status_by_rule):
     """Reads generated tests from /output/gen and reports pass/fail by generated-test rule."""
     def runner(policy, workspace, command, output_dir):
         assert "foundry" in policy.image and "forge test" in command[-1]
+        assert os.stat(output_dir).st_mode & 0o777 == 0o700
         gen = os.path.join(output_dir, "gen")
+        assert os.stat(gen).st_mode & 0o777 == 0o700
         results = {}
         for fn in os.listdir(gen):
             code = open(os.path.join(gen, fn)).read()

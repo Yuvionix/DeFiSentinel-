@@ -5,7 +5,8 @@ from __future__ import annotations
 
 _SEV_W = {"critical": 40, "high": 25, "medium": 12, "low": 4, "info": 0}
 _EVID_W = {"verified": 30, "observed": 15, "detected": 5, "suspected": 0}
-_CAT_W = {"secret": 15, "smart_contract": 15, "sca": 8, "sast": 8, "container": 5, "iac": 5, "ci_cd": 2}
+# "secret" is the finding category; 15 is a numerical risk weight, not a credential.
+_CAT_W = {"secret": 15, "smart_contract": 15, "sca": 8, "sast": 8, "container": 5, "iac": 5, "ci_cd": 2}  # nosec B105
 
 
 def score_finding(f) -> int:

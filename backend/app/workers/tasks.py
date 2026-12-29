@@ -1,6 +1,7 @@
 """Scan pipeline. PREPARING (extract+profile+plan), ANALYZING (detectors + engines),
 VERIFYING (Foundry exploit tests), CORRELATING (evidence chains, attack paths, security gaps),
 RISK_ASSESSMENT (prioritization), POLICY_EVALUATION (release decision)."""
+import logging
 import uuid
 from types import SimpleNamespace
 from app.core.config import get_settings
@@ -20,6 +21,8 @@ from app.ai.investigator import investigate
 from app.services.policy import evaluate as evaluate_policy
 from app.models import Policy
 from app.workers.celery_app import celery
+
+logger = logging.getLogger(__name__)
 
 PIPELINE = [S.PREPARING, S.ANALYZING, S.VERIFYING, S.CORRELATING, S.RISK_ASSESSMENT,
             S.POLICY_EVALUATION, S.COMPLETED]
@@ -86,8 +89,9 @@ def run_scan(scan_id: str) -> str:
                                 try:
                                     inv = investigate(f.to_dict())
                                     investigations.append(inv.to_dict())
-                                except Exception:  # noqa: BLE001 - one bad investigation must not sink the scan
-                                    continue
+                                except Exception as exc:  # one failed investigation must not sink the scan
+                                    # Record only the error class, not potentially sensitive input/output.
+                                    logger.warning("Investigation failed: %s", type(exc).__name__)
                         scan.metadata_ = {**meta, "risk": risk, "ml_priority": ml_priority,
                                           "investigations": investigations}
                         db.commit()

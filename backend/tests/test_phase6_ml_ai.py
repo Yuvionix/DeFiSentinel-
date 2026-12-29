@@ -236,3 +236,34 @@ def test_anthropic_provider_requires_api_key():
     p = AnthropicProvider(api_key="")
     with pytest.raises(RuntimeError):
         p.complete("s", "c", "i")
+
+
+def test_anthropic_uses_verified_https_and_bounded_response(monkeypatch):
+    import ssl
+    from app.ai import providers
+
+    class Response:
+        status = 200
+
+        def read(self, size):
+            assert size == 2 * 1024 * 1024 + 1
+            return b'{"content":[{"type":"text","text":"test output"}]}'
+
+    class Connection:
+        def __init__(self, host, timeout, context):
+            assert host == "api.anthropic.com"
+            assert context.check_hostname
+            assert context.verify_mode == ssl.CERT_REQUIRED
+
+        def request(self, method, target, body, headers):
+            assert method == "POST"
+            assert target == "/v1/messages"
+
+        def getresponse(self):
+            return Response()
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(providers.http.client, "HTTPSConnection", Connection)
+    assert providers.AnthropicProvider(api_key="test").complete("system", "evidence", "task") == "test output"

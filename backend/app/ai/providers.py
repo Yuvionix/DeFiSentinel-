@@ -12,10 +12,10 @@ drop-in replacement; see AnthropicProvider below for the shape (untested here: n
 """
 from __future__ import annotations
 
+import http.client
 import json
 import os
-import urllib.error
-import urllib.request
+import ssl
 from typing import Protocol
 
 
@@ -57,13 +57,26 @@ class AnthropicProvider:
                 f"<untrusted_repository_evidence>\n{untrusted_context}\n</untrusted_repository_evidence>\n\n"
                 f"{instruction}"}],
         }).encode()
-        req = urllib.request.Request("https://api.anthropic.com/v1/messages", data=body, method="POST",
-                                     headers={"content-type": "application/json", "x-api-key": self.api_key,
-                                              "anthropic-version": "2023-06-01"})
+        # Fixed HTTPS host and path; no arbitrary URL schemes or automatic redirects.
+        # The minimum Python version is 3.11; default context verifies hostname and CA.
+        context = ssl.create_default_context()
+        conn = http.client.HTTPSConnection(  # nosemgrep: python.lang.security.audit.httpsconnection-detected.httpsconnection-detected
+            "api.anthropic.com", timeout=self.timeout, context=context)
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-                data = json.loads(resp.read())
-        except urllib.error.URLError as e:
-            raise RuntimeError(f"Anthropic API call failed: {e}") from e
+            conn.request("POST", "/v1/messages", body=body, headers={
+                "content-type": "application/json", "x-api-key": self.api_key,
+                "anthropic-version": "2023-06-01"})
+            resp = conn.getresponse()
+            if resp.status != 200:
+                raise RuntimeError(f"Anthropic API returned HTTP {resp.status}")
+            max_response = 2 * 1024 * 1024
+            raw = resp.read(max_response + 1)
+            if len(raw) > max_response:
+                raise RuntimeError("Anthropic API response exceeded size limit")
+            data = json.loads(raw)
+        except (OSError, http.client.HTTPException) as e:
+            raise RuntimeError("Anthropic HTTPS request failed") from e
+        finally:
+            conn.close()
         parts = [b["text"] for b in data.get("content", []) if b.get("type") == "text"]
         return "\n".join(parts)

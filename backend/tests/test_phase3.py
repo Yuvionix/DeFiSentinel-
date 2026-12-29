@@ -197,6 +197,7 @@ def test_analysis_with_fake_runner_isolates_failures(tmp_path):
 
     def fake_runner(policy, workspace, command, output_dir):
         calls.append(policy.image)
+        assert os.stat(output_dir).st_mode & 0o777 == 0o700
         if "semgrep" in policy.image:
             with open(os.path.join(output_dir, "semgrep.json"), "w") as f:
                 json.dump({"results": [{"check_id": "r", "path": "/workspace/a.py", "start": {"line": 1},

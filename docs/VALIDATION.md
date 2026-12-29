@@ -50,3 +50,32 @@ These are measured outcomes for small repository fixtures, not generalized detec
 - A browser automation launch could not complete because the local Chromium binary was missing; the production frontend build and HTTP page response were tested, but not a full interactive browser walkthrough.
 - External Slither/Gitleaks/Foundry executions, hosted LLM behavior, Python dependency audit, production Alembic migrations, independent sandbox/verification integrity, crash recovery, and production deployment are not validated.
 - No independent smart-contract audit, real vulnerability benchmark, or production security guarantee is claimed.
+
+## CI security follow-up (after the live-dashboard update)
+
+Reproduced the failures on enhancement commit `de88af1` and fixed the two
+world-writable output directories. The scanner and verification output mounts
+remain private; the dedicated Docker runner must use a non-root UID and GID
+that match the bind-mount owners. Existing workspace roots must also be private
+and runner-owned. The built-in local demo does not require Docker.
+
+| Check | Local result after the fix |
+|---|---|
+| Ruff | Passed |
+| Pytest | 140 passed, 2 warnings |
+| Bandit (`bandit -r app`) | 0 unsuppressed findings (previously 12, including 2 high) |
+| Semgrep (`semgrep scan --config auto --error`) | 0 blocking findings (previously 12); 516 rules, 112 tracked targets |
+| pip-audit (backend CI dependencies) | No known vulnerabilities found; unpublished local backend package cannot be audited through PyPI |
+
+Bandit retains six narrowly scoped reviewed exceptions: two category-label
+false positives, the intentional subprocess import and two fixed-argv Docker
+calls (no host shell), and the isolated container tmpfs. Semgrep retains two
+rule-specific advisory exceptions for HTTPSConnection; both calls explicitly
+use certificate and hostname verification with a default SSL context.
+No scanner or global security rule was disabled. GitHub Actions references
+are pinned to release commit SHAs, and the policy gate rejects unsafe URL
+schemes, cleartext non-loopback requests, redirects, and invalid scan IDs.
+
+Docker execution with the new runner identity, actual hosted LLM requests,
+and the GitHub-hosted workflow run still require validation. These results
+are local checks, not a security audit or production-readiness guarantee.

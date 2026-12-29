@@ -32,9 +32,9 @@ def canonical_rule(f: NormalizedFinding) -> str:
 
 def _run_forge(tests: list[TestCase], src_dir: str, work_dir: str, settings: Any, runner: Callable):
     out_dir = tempfile.mkdtemp(prefix="out-forge-", dir=work_dir)
-    os.chmod(out_dir, 0o777)
+    # mkdtemp creates mode 0700. Never expose untrusted output to other users.
     gen = os.path.join(out_dir, "gen")
-    os.makedirs(gen, mode=0o755)
+    os.makedirs(gen, mode=0o700)
     for t in tests:
         if t.code:
             with open(os.path.join(gen, t.filename), "w", encoding="utf-8") as f:

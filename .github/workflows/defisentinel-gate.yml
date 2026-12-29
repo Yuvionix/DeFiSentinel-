@@ -8,13 +8,16 @@ jobs:
     if: vars.DEFISENTINEL_PROJECT_ID != '' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - run: git archive --format=zip -o project.zip HEAD
       - name: Upload for scan
         id: upload
         run: |
-          SCAN_ID=$(curl -sf -X POST "$DEFISENTINEL_URL/api/v1/projects/$PROJECT_ID/scans" \
-            -H "Authorization: Bearer $DEFISENTINEL_TOKEN" -F file=@project.zip | python3 -c "import json,sys;print(json.load(sys.stdin)['id'])")
+          curl --fail --silent --show-error --proto '=https' --max-time 60 \
+            -X POST "$DEFISENTINEL_URL/api/v1/projects/$PROJECT_ID/scans" \
+            -H "Authorization: Bearer $DEFISENTINEL_TOKEN" -F file=@project.zip \
+            --output scan-response.json
+          SCAN_ID=$(python3 -c 'import json, uuid; print(uuid.UUID(json.load(open("scan-response.json"))["id"]))')
           echo "scan_id=$SCAN_ID" >> "$GITHUB_OUTPUT"
         env:
           DEFISENTINEL_URL: ${{ secrets.DEFISENTINEL_URL }}
@@ -23,7 +26,8 @@ jobs:
       - name: Wait for policy decision
         run: |
           python3 scripts/policy_gate.py --api-url "$DEFISENTINEL_URL" --token "$DEFISENTINEL_TOKEN" \
-            --scan-id "${{ steps.upload.outputs.scan_id }}"
+            --scan-id "$SCAN_ID"
         env:
           DEFISENTINEL_URL: ${{ secrets.DEFISENTINEL_URL }}
           DEFISENTINEL_TOKEN: ${{ secrets.DEFISENTINEL_TOKEN }}
+          SCAN_ID: ${{ steps.upload.outputs.scan_id }}

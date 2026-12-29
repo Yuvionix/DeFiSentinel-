@@ -21,7 +21,7 @@ def _run_engine(key: str, src_dir: str, work_dir: str, settings: Any,
                 runner: Callable) -> tuple[list[NormalizedFinding], dict]:
     eng = ENGINES[key]
     out_dir = tempfile.mkdtemp(prefix=f"out-{key}-", dir=work_dir)
-    os.chmod(out_dir, 0o777)  # sandbox user (65534) must write here; parent workspace is 0700
+    # mkdtemp creates mode 0700. The sandbox uses the owning non-root UID/GID.
     policy = SandboxPolicy(image=f"{settings.sandbox_image_prefix}{key}:{settings.sandbox_image_tag}",
                            memory_mb=eng.memory_mb, timeout_s=settings.engine_timeout_s)
     res = runner(policy, src_dir, eng.command, out_dir)
